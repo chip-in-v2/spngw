@@ -371,6 +371,7 @@ impl ProxyHttp for GatewayRouter {
                             ctx.request_id, rule.match_expr
                         );
                         ctx.action_pipeline.push(rule.action.clone());
+                        break;
                     }
                 }
             }
