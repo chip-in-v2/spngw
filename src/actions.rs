@@ -869,7 +869,7 @@ impl<'a> RouteLogic for ProxyToRoute<'a> {
 
     async fn upstream_request_filter(
         &self,
-        _session: &mut Session,
+        session: &mut Session,
         upstream_request: &mut RequestHeader,
         ctx: &mut GatewayCtx,
     ) -> Result<()> {
@@ -878,6 +878,15 @@ impl<'a> RouteLogic for ProxyToRoute<'a> {
             ctx.request_id,
             self.name()
         );
+
+        if let Some(sni) = &ctx.front_sni_name {
+            upstream_request.insert_header("X-Forwarded-Host", sni)?;
+            upstream_request.insert_header("X-Forwarded-Proto", "https")?;
+            upstream_request.insert_header("X-Forwarded-Port", "443")?;
+        }
+        if let Some(host) = session.get_header("Host") {
+            upstream_request.insert_header("Host", host)?;
+        }
 
         // Inject headers from the session. Network communication was already handled in request_filter phase.
         if let Some(app_session) = &ctx.action_state_app_session
