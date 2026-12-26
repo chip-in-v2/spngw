@@ -61,7 +61,7 @@ jobs:
 
       - name: Create or update stable release
         if: github.event_name != 'pull_request'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
           name: Latest Release
@@ -74,7 +74,7 @@ jobs:
 
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
@@ -99,7 +99,7 @@ jobs:
 
       - name: Create or update RC prerelease
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: rc-pr-${{ github.event.number }}
           name: "RC for PR #${{ github.event.number }}"
