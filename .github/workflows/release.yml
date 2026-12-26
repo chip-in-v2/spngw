@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 jobs:
@@ -15,7 +17,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -57,7 +59,8 @@ jobs:
           ENTRYPOINT ["/spngw"]
           EOF
 
-      - name: Create or Update Release
+      - name: Create or update stable release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -75,18 +78,39 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ github.event_name != 'pull_request' }}
+            type=raw,value=rc,enable=${{ github.event_name == 'pull_request' }}
+            type=raw,value=rc-pr-${{ github.event.number }},enable=${{ github.event_name == 'pull_request' }}
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: release-assets
-          push: true
+          push: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false }}
           tags: ${{ steps.meta.outputs.tags }}
+
+      - name: Create or update RC prerelease
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork == false
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rc-pr-${{ github.event.number }}
+          name: RC for PR #${{ github.event.number }}
+          body: |
+            Release candidate for https://github.com/${{ github.repository }}/pull/${{ github.event.number }}
+
+            Container image:
+            `ghcr.io/${{ github.repository }}:rc-pr-${{ github.event.number }}`
+          prerelease: true
+          target_commitish: ${{ github.event.pull_request.head.sha }}
+          files: |
+            release-assets/spngw
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

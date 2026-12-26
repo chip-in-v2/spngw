@@ -242,7 +242,9 @@ where
 /// Certificate and its corresponding private key.
 pub struct CertAndKey {
     pub cert: pingora::tls::x509::X509,
+    pub chain: Vec<pingora::tls::x509::X509>,
     pub key: pingora::tls::pkey::PKey<Private>,
+    pub certificate_pem: Vec<u8>,
 }
 
 /// All loaded certificates, which can be reloaded atomically.
@@ -370,11 +372,10 @@ impl CertificateCache {
                 // Check if we can reuse the existing certificate
                 let reuse = match current_cache.cert_map.get(&vhost.hostname) {
                     Some(old_cert) => {
-                        let old_cert_pem = old_cert.cert.to_pem().unwrap_or_default();
                         let old_key_pem =
                             old_cert.key.private_key_to_pem_pkcs8().unwrap_or_default();
 
-                        if old_cert_pem == cert_pem && old_key_pem == key_pem {
+                        if old_cert.certificate_pem == cert_pem && old_key_pem == key_pem {
                             Some(old_cert.clone())
                         } else {
                             None
@@ -391,13 +392,23 @@ impl CertificateCache {
                         realm.name, vhost.hostname
                     );
                     match (
-                        pingora::tls::x509::X509::from_pem(cert_pem),
+                        pingora::tls::x509::X509::stack_from_pem(cert_pem),
                         pingora::tls::pkey::PKey::private_key_from_pem(key_pem),
                     ) {
-                        (Ok(cert), Ok(key)) => {
-                            let cert_and_key = Arc::new(CertAndKey { cert, key });
+                        (Ok(mut certs), Ok(key)) if !certs.is_empty() => {
+                            let cert = certs.remove(0);
+                            let cert_and_key = Arc::new(CertAndKey {
+                                cert,
+                                chain: certs,
+                                key,
+                                certificate_pem: cert_pem.to_vec(),
+                            });
                             new_map.insert(vhost.hostname.clone(), cert_and_key);
                         }
+                        (Ok(_), Ok(_)) => warn!(
+                            "[ConfigReload] Certificate PEM for {} is empty. Skipping update.",
+                            vhost.hostname
+                        ),
                         (Err(e), _) => warn!(
                             "[ConfigReload] Failed to parse new certificate for {}: {}. Skipping update.",
                             vhost.hostname, e

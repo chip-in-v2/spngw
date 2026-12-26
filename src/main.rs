@@ -894,6 +894,12 @@ impl pingora::listeners::TlsAccept for SniCertificateSelector {
             // The connection will be terminated by the TLS library.
             return;
         }
+        for certificate in &cert_and_key.chain {
+            if let Err(e) = pingora::tls::ext::ssl_add_chain_cert(ssl, certificate.as_ref()) {
+                warn!("ssl_add_chain_cert failed: {}", e);
+                return;
+            }
+        }
         if let Err(e) = ssl.set_private_key(&cert_and_key.key) {
             warn!("ssl.set_private_key failed: {}", e);
             // The connection will be terminated by the TLS library.
